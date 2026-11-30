@@ -1340,6 +1340,10 @@ function render(){
     docLine = "🤖 Robot doctor hasn’t checked yet today";
   } else if(doc.needs_human && doc.needs_human.length){
     var n = doc.needs_human.length;
+    /* The public copy carries ONE line, "N item(s) need attention", in place
+       of the N lines themselves: show the number it says, not "1". */
+    var cnt = n === 1 ? /^(\d+) item\(s\) need attention$/.exec(String(doc.needs_human[0])) : null;
+    if(cnt){ n = parseInt(cnt[1], 10) || 1; }
     docLine = "🤖 " + n + " " + plural(n,"thing needs","things need") + " you ❗";
   } else if(doc.actions && doc.actions.length){
     var f = doc.actions.length;
