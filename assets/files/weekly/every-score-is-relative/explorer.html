@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grading 100 Perfect Solutions</title>
+<style>
+:root{
+  --bg:#f8f5fc;--surface:#ffffff;--ink:#1c1328;--muted:#6f6380;
+  --accent:#7048e8;--accent2:#e64980;--accent3:#1098ad;
+  --line:rgba(28,19,40,.12);--off:rgba(28,19,40,.16);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#130f1b;--surface:#1b1526;--ink:#f1ecf8;--muted:#a297b3;
+    --accent:#9775fa;--accent2:#f783ac;--accent3:#3bc9db;
+    --line:rgba(241,236,248,.14);--off:rgba(241,236,248,.18);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{padding:12px;max-width:760px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+h2{margin:0;font-size:17px;line-height:1.25}
+.sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.4}
+.tag{flex:none;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 8px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:12px 0 10px}
+@media (max-width:500px){.controls{grid-template-columns:1fr}}
+.controls label{font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.controls label b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:4px 0 0;accent-color:var(--accent)}
+.sides{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.sides .t{color:var(--accent3)}
+.sides .r{color:var(--accent2);text-align:right}
+#stage{position:relative;width:100%}
+canvas{display:block;width:100%;touch-action:pan-y;outline:none;border-radius:8px}
+canvas:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.meter{margin-top:12px}
+.mtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--muted)}
+.mtop b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
+.track{position:relative;height:16px;border-radius:999px;margin-top:6px;overflow:visible;
+  background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--accent2) 22%,transparent) 0 6px,color-mix(in srgb,var(--accent2) 10%,transparent) 6px 12px)}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent),var(--accent3))}
+.mark{position:absolute;top:-7px;width:0;height:0;border-left:6px solid transparent;
+  border-right:6px solid transparent;border-top:7px solid var(--accent2);transform:translateX(-6px)}
+.axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:3px}
+.stats{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12.5px;
+  margin-top:6px;font-variant-numeric:tabular-nums}
+.stats .lost{color:var(--accent2);font-weight:600}
+.pick{margin:10px 0 0;font-size:13px;min-height:18px}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:10px;flex-wrap:wrap}
+.note{margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;flex:1 1 300px}
+.btns{display:flex;gap:8px}
+button{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:7px 12px;cursor:pointer;
+  border:1px solid var(--accent);background:transparent;color:var(--accent);transition:transform .12s,background .2s}
+button.primary{background:var(--accent);color:var(--surface)}
+button:active{transform:scale(.96)}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <div class="head">
+    <div>
+      <h2>Grading 100 perfect solutions</h2>
+      <p class="sub">Every tile is a correct answer. Drag the purple divider to compare the truth with what the grader reports, and tap a tile to see which check failed it.</p>
+    </div>
+    <span class="tag">Toy model</span>
+  </div>
+
+  <div class="controls">
+    <div>
+      <label for="n">Checks per task (all must pass) <b id="nv">10</b></label>
+      <input id="n" type="range" min="1" max="30" step="1" value="10">
+    </div>
+    <div>
+      <label for="p">Chance each check wrongly fails correct work <b id="pv">2.0%</b></label>
+      <input id="p" type="range" min="0" max="10" step="0.5" value="2">
+    </div>
+  </div>
+
+  <div class="sides"><span class="t">&#9664; Truth: all correct</span><span class="r">Reported by all-pass grader &#9654;</span></div>
+  <div id="stage"><canvas id="cv" tabindex="0" aria-label="Grid of 100 correct solutions. Left of the divider shows the truth, right shows the grader's verdict. Arrow keys move the divider."></canvas></div>
+
+  <div class="meter">
+    <div class="mtop"><span>How often a perfect solution is reported as passing (expected)</span><b id="big">81.7%</b></div>
+    <div class="track"><div class="fill" id="fill"></div><div class="mark" id="mark" title="This run"></div></div>
+    <div class="axis"><span>0%</span><span>50%</span><span>100%</span></div>
+    <div class="stats">
+      <span id="math"></span>
+      <span id="run"></span>
+      <span class="lost" id="lost"></span>
+    </div>
+  </div>
+
+  <p class="pick" id="pick">Tap a pink tile to see which check rejected a correct answer.</p>
+
+  <div class="foot">
+    <p class="note">Illustrative toy model: 100 flawless solutions, each check fails correct work independently at the rate you set. Not data from any benchmark. For real-world scale, Eugene Yan's survey reports reviewers found 23 of 113 DeepSWE tasks marked correct solutions as failures.</p>
+    <div class="btns">
+      <button id="rerun" class="primary">Re-run grader</button>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
+</div></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var TILES = 100, MAXN = 30;
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var SPEED = reduce ? 0.35 : 1;
+  var SCAN_DUR = reduce ? 3.5 : 1.4;
+  var AUTO_EVERY = reduce ? 12 : 6.5;
+
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+  var stage = document.getElementById("stage");
+  var nIn = document.getElementById("n"), pIn = document.getElementById("p");
+  var el = function (id) { return document.getElementById(id); };
+
+  // State
+  var N = 10, P = 0.02, seed = 7;
+  var U = [];                 // U[tile][check]: fixed random draw, check fails if U < P
+  var anim = new Array(TILES).fill(0);
+  var div = 0.5, attract = true, auto = true, autoT = 0;
+  var scan = 0, t = 0, shownExp = 1, shownRun = 1, selected = -1;
+  var W = 300, H = 200, cols = 10, rows = 10, gap = 4, tw = 20, th = 20;
+  var C = {};
+
+  // Small seeded random generator so a run can be replayed exactly
+  function rng(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var x = Math.imul(a ^ a >>> 15, 1 | a);
+      x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+      return ((x ^ x >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function makeDraws() {
+    var r = rng(seed);
+    U = [];
+    for (var i = 0; i < TILES; i++) {
+      var row = [];
+      for (var j = 0; j < MAXN; j++) row.push(r());
+      U.push(row);
+    }
+  }
+
+  function readColors() {
+    var s = getComputedStyle(document.documentElement);
+    ["ink", "muted", "accent", "accent2", "accent3", "surface", "off"].forEach(function (k) {
+      C[k] = s.getPropertyValue("--" + k).trim();
+    });
+  }
+  function rgba(hex, a) {
+    var h = hex.replace("#", "");
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+  }
+
+  function layout() {
+    W = stage.clientWidth || 300;
+    cols = W >= 560 ? 20 : 10;
+    rows = TILES / cols;
+    gap = W >= 560 ? 4 : 5;
+    tw = (W - gap * (cols - 1)) / cols;
+    th = Math.min(tw * 0.95, 46);
+    H = Math.round(rows * th + gap * (rows - 1));
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    cv.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function tilePos(i) {
+    return { x: (i % cols) * (tw + gap), y: Math.floor(i / cols) * (th + gap) };
+  }
+  function failsOf(i) {
+    var f = [];
+    for (var j = 0; j < N; j++) if (U[i][j] < P) f.push(j);
+    return f;
+  }
+  function revealed() { return scan * N; }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawTile(i, rep) {
+    var p = tilePos(i), x = p.x, y = p.y;
+    var f = rep ? anim[i] : 0;
+    var rev = revealed();
+    roundRect(x + 0.5, y + 0.5, tw - 1, th - 1, Math.min(6, tw * 0.2));
+    ctx.fillStyle = rgba(C.accent3, 0.12);
+    ctx.fill();
+    if (f > 0.001) { ctx.fillStyle = rgba(C.accent2, 0.26 * f); ctx.fill(); }
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = f > 0.5 ? rgba(C.accent2, 0.95) : rgba(C.accent3, 0.7);
+    ctx.stroke();
+
+    // One pip per check, laid out in a small grid inside the tile
+    var pc = Math.ceil(Math.sqrt(N)), pr = Math.ceil(N / pc);
+    var pad = Math.max(3, tw * 0.15);
+    var cw = (tw - 2 * pad) / pc, ch = (th - 2 * pad) / pr;
+    var s = Math.max(1.5, Math.min(cw, ch) * 0.62);
+    for (var j = 0; j < N; j++) {
+      var cx = x + pad + cw * (j % pc + 0.5);
+      var cy = y + pad + ch * (Math.floor(j / pc) + 0.5);
+      var size = s, col;
+      if (!rep) col = C.accent3;
+      else if (j >= rev) col = C.off;
+      else if (U[i][j] < P) { col = C.accent2; size = s * 1.6; }
+      else col = C.accent3;
+      ctx.fillStyle = col;
+      ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    var dx = div * W, i;
+
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, dx, H); ctx.clip();
+    for (i = 0; i < TILES; i++) if (tilePos(i).x < dx) drawTile(i, false);
+    ctx.restore();
+
+    ctx.save(); ctx.beginPath(); ctx.rect(dx, 0, W - dx, H); ctx.clip();
+    for (i = 0; i < TILES; i++) if (tilePos(i).x + tw > dx) drawTile(i, true);
+    ctx.restore();
+
+    if (selected >= 0) {
+      var p = tilePos(selected);
+      roundRect(p.x - 1.5, p.y - 1.5, tw + 3, th + 3, 7);
+      ctx.lineWidth = 2.2; ctx.strokeStyle = C.ink; ctx.stroke();
+    }
+
+    // Divider with a grab handle
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(dx, 0); ctx.lineTo(dx, H); ctx.stroke();
+    var hy = H / 2;
+    ctx.beginPath(); ctx.arc(dx, hy, 14, 0, Math.PI * 2);
+    ctx.fillStyle = C.accent; ctx.fill();
+    ctx.fillStyle = C.surface;
+    ctx.beginPath(); ctx.moveTo(dx - 3, hy - 5); ctx.lineTo(dx - 9, hy); ctx.lineTo(dx - 3, hy + 5); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(dx + 3, hy - 5); ctx.lineTo(dx + 9, hy); ctx.lineTo(dx + 3, hy + 5); ctx.fill();
+  }
+
+  function pct(v, d) { return (v * 100).toFixed(d) + "%"; }
+
+  function updateReadouts(expected, passedNow) {
+    el("big").textContent = pct(shownExp, 1);
+    el("fill").style.width = (shownExp * 100) + "%";
+    el("mark").style.left = (shownRun * 100) + "%";
+    el("math").textContent = "(1 \u2212 " + P.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + ")^" + N + " = " + expected.toFixed(3);
+    el("run").textContent = "\u25BC This run: " + passedNow + " of 100 passed" + (scan < 1 ? " (grading...)" : "");
+    el("lost").textContent = "Hidden ceiling: " + ((1 - expected) * 100).toFixed(1) + " points lost";
+  }
+
+  function describe(i) {
+    var f = failsOf(i);
+    if (!f.length) return "Solution #" + (i + 1) + " is correct and passed all " + N + " checks.";
+    var list = f.map(function (j) { return j + 1; });
+    var names = list.length === 1 ? "check " + list[0]
+      : "checks " + list.slice(0, -1).join(", ") + " and " + list[list.length - 1];
+    return "Solution #" + (i + 1) + " is correct, but " + names + " of " + N +
+      " failed it, so the whole task is reported as a failure.";
+  }
+  function setPick() {
+    el("pick").textContent = selected < 0
+      ? "Tap a pink tile to see which check rejected a correct answer."
+      : describe(selected);
+  }
+
+  function rerun() {
+    seed = (seed * 9301 + 49297) % 233280 + 1;
+    makeDraws();
+    scan = 0; autoT = 0;
+    if (selected >= 0) setPick();
+  }
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    t += dt * SPEED;
+    if (attract) div = 0.5 + 0.32 * Math.sin(t * 0.8);
+    if (auto) { autoT += dt; if (autoT > AUTO_EVERY) rerun(); }
+    if (scan < 1) scan = Math.min(1, scan + dt / SCAN_DUR);
+
+    var rev = revealed(), passedNow = 0;
+    var k = Math.min(1, dt * 10);
+    for (var i = 0; i < TILES; i++) {
+      var failed = 0;
+      for (var j = 0; j < N && j < rev; j++) if (U[i][j] < P) { failed = 1; break; }
+      if (!failed) passedNow++;
+      anim[i] += (failed - anim[i]) * k;
+    }
+    var expected = Math.pow(1 - P, N);
+    shownExp += (expected - shownExp) * Math.min(1, dt * 6);
+    shownRun += (passedNow / TILES - shownRun) * Math.min(1, dt * 6);
+
+    draw();
+    updateReadouts(expected, passedNow);
+    requestAnimationFrame(frame);
+  }
+
+  // Interaction
+  function stopAuto() { auto = false; }
+  function localPoint(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function tileAt(x, y) {
+    var c = Math.floor(x / (tw + gap)), r = Math.floor(y / (th + gap));
+    if (c < 0 || c >= cols || r < 0 || r >= rows) return -1;
+    if (x - c * (tw + gap) > tw || y - r * (th + gap) > th) return -1;
+    return r * cols + c;
+  }
+  var dragging = false, down = null;
+  cv.addEventListener("pointerdown", function (e) {
+    var p = localPoint(e);
+    if (Math.abs(p.x - div * W) < 24) {
+      dragging = true; attract = false; stopAuto();
+      cv.setPointerCapture(e.pointerId);
+    } else {
+      down = p;
+    }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    var p = localPoint(e);
+    if (dragging) {
+      div = Math.max(0, Math.min(1, p.x / W));
+    } else {
+      cv.style.cursor = Math.abs(p.x - div * W) < 24 ? "ew-resize" : "pointer";
+    }
+  });
+  function endPointer(e) {
+    if (dragging) { dragging = false; return; }
+    if (down && e.type === "pointerup") {
+      var p = localPoint(e);
+      if (Math.hypot(p.x - down.x, p.y - down.y) < 8) {
+        var i = tileAt(p.x, p.y);
+        if (i >= 0) { selected = (selected === i ? -1 : i); stopAuto(); setPick(); }
+      }
+    }
+    down = null;
+  }
+  cv.addEventListener("pointerup", endPointer);
+  cv.addEventListener("pointercancel", endPointer);
+  cv.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      attract = false; stopAuto();
+      div = Math.max(0, Math.min(1, div + (e.key === "ArrowLeft" ? -0.05 : 0.05)));
+      e.preventDefault();
+    }
+  });
+
+  function syncLabels() {
+    el("nv").textContent = N;
+    el("pv").textContent = (P * 100).toFixed(1) + "%";
+  }
+  nIn.addEventListener("input", function () {
+    N = +nIn.value; stopAuto(); scan = 1; syncLabels(); if (selected >= 0) setPick();
+  });
+  pIn.addEventListener("input", function () {
+    P = +pIn.value / 100; stopAuto(); scan = 1; syncLabels(); if (selected >= 0) setPick();
+  });
+  el("rerun").addEventListener("click", function () { stopAuto(); rerun(); });
+  el("reset").addEventListener("click", function () {
+    N = 10; P = 0.02; nIn.value = 10; pIn.value = 2; syncLabels();
+    seed = 7; makeDraws(); scan = 0; autoT = 0;
+    attract = true; auto = true; t = 0; selected = -1; setPick();
+  });
+
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
+  new ResizeObserver(layout).observe(stage);
+
+  readColors();
+  makeDraws();
+  layout();
+  syncLabels();
+  requestAnimationFrame(frame);
+})();
+</script>
+<script>
+
+    function reportHeight() {
+      const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "chirpy-interactive-height", height }, "*");
+      }
+    }
+    reportHeight();
+    window.addEventListener("load", reportHeight);
+    window.addEventListener("resize", reportHeight);
+    if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.documentElement);
+
+</script>
+</body>
+</html>

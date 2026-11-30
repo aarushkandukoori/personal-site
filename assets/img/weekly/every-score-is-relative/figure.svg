@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500">
+<style>
+.bg{fill:#f8f5fc}.card{fill:#ffffff;stroke:#e6dff0;stroke-width:1}
+.t{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#1c1328}
+.m{fill:#6f6380}.a2{fill:#e64980}.a1{fill:#7048e8}.a3{fill:#1098ad}
+.d{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:0 8}
+.out{stroke:#6f6380;opacity:.45}.in{stroke:#7048e8}.ans{stroke:#e64980}
+.base{stroke:#d9d0e6;stroke-width:1}
+.win{fill:none;stroke:#7048e8;stroke-width:1.5;stroke-dasharray:6 5;animation:flow 1.6s linear infinite}
+.hi{fill:#e64980;opacity:.12;animation:pulse 2.4s ease-in-out infinite}
+@keyframes flow{to{stroke-dashoffset:-22}}
+@keyframes pulse{0%,100%{opacity:.08}50%{opacity:.24}}
+@media (prefers-reduced-motion:reduce){.win,.hi{animation:none}}
+@media (prefers-color-scheme:dark){
+.bg{fill:#130f1b}.card{fill:#1b1526;stroke:#2c2340}.t{fill:#f1ecf8}.m{fill:#a297b3}
+.a2{fill:#f783ac}.a1{fill:#9775fa}.a3{fill:#3bc9db}
+.out{stroke:#a297b3}.in{stroke:#9775fa}.ans{stroke:#f783ac}.base{stroke:#2c2340}
+.win{stroke:#9775fa}.hi{fill:#f783ac}}
+</style>
+<rect class="bg" x="0" y="0" width="900" height="500" rx="18"/>
+<text class="t" x="30" y="44" font-size="22" font-weight="700">Same answer, different lead-in</text>
+<text class="t m" x="30" y="68" font-size="13">Each dot column is one token. Taller = more uncertain. Toy model, illustrative numbers.</text>
+
+<text class="t" x="30" y="190" font-size="15" font-weight="700">Calm lead-in</text>
+<text class="t m" x="30" y="208" font-size="12">context A</text>
+<line class="base" x1="215" y1="226" x2="645" y2="226"/>
+<rect class="win" x="358" y="160" width="284" height="72" rx="10"/>
+<text class="t a1" x="358" y="152" font-size="12">sliding window, 8 tokens</text>
+<rect class="hi" x="614" y="168" width="24" height="60" rx="8"/>
+<line class="d out" x1="230" y1="220" x2="230" y2="211"/>
+<line class="d out" x1="266" y1="220" x2="266" y2="203"/>
+<line class="d out" x1="302" y1="220" x2="302" y2="211"/>
+<line class="d out" x1="338" y1="220" x2="338" y2="195"/>
+<line class="d in" x1="374" y1="220" x2="374" y2="211"/>
+<line class="d in" x1="410" y1="220" x2="410" y2="203"/>
+<line class="d in" x1="446" y1="220" x2="446" y2="171"/>
+<line class="d in" x1="482" y1="220" x2="482" y2="211"/>
+<line class="d in" x1="518" y1="220" x2="518" y2="203"/>
+<line class="d in" x1="554" y1="220" x2="554" y2="211"/>
+<line class="d in" x1="590" y1="220" x2="590" y2="195"/>
+<line class="d ans" x1="626" y1="220" x2="626" y2="179"/>
+<text class="t m" x="284" y="244" font-size="12" text-anchor="middle">older tokens</text>
+<text class="t a2" x="626" y="248" font-size="12" text-anchor="middle" font-weight="600">answer</text>
+
+<text class="t" x="30" y="360" font-size="15" font-weight="700">Shaky lead-in</text>
+<text class="t m" x="30" y="378" font-size="12">context B</text>
+<line class="base" x1="215" y1="406" x2="645" y2="406"/>
+<rect class="win" x="358" y="276" width="284" height="136" rx="10"/>
+<text class="t a1" x="358" y="268" font-size="12">sliding window, 8 tokens</text>
+<rect class="hi" x="614" y="284" width="24" height="124" rx="8"/>
+<line class="d out" x1="230" y1="400" x2="230" y2="335"/>
+<line class="d out" x1="266" y1="400" x2="266" y2="319"/>
+<line class="d out" x1="302" y1="400" x2="302" y2="327"/>
+<line class="d out" x1="338" y1="400" x2="338" y2="311"/>
+<line class="d in" x1="374" y1="400" x2="374" y2="327"/>
+<line class="d in" x1="410" y1="400" x2="410" y2="311"/>
+<line class="d in" x1="446" y1="400" x2="446" y2="287"/>
+<line class="d in" x1="482" y1="400" x2="482" y2="335"/>
+<line class="d in" x1="518" y1="400" x2="518" y2="319"/>
+<line class="d in" x1="554" y1="400" x2="554" y2="327"/>
+<line class="d in" x1="590" y1="400" x2="590" y2="311"/>
+<line class="d ans" x1="626" y1="400" x2="626" y2="295"/>
+<text class="t m" x="284" y="424" font-size="12" text-anchor="middle">older tokens</text>
+<text class="t a2" x="626" y="428" font-size="12" text-anchor="middle" font-weight="600">answer</text>
+
+<rect class="card" x="665" y="140" width="210" height="92" rx="12"/>
+<text class="t m" x="683" y="162" font-size="12">raw uncertainty</text>
+<text class="t a2" x="683" y="194" font-size="26" font-weight="700">0.30</text>
+<text class="t" x="683" y="218" font-size="13">rank in window: 2 of 8</text>
+
+<text class="t a3" x="770" y="272" font-size="13" font-weight="700" text-anchor="middle">raw moves, rank holds</text>
+
+<rect class="card" x="665" y="310" width="210" height="92" rx="12"/>
+<text class="t m" x="683" y="332" font-size="12">raw uncertainty</text>
+<text class="t a2" x="683" y="364" font-size="26" font-weight="700">0.70</text>
+<text class="t" x="683" y="388" font-size="13">rank in window: 2 of 8</text>
+
+<text class="t m" x="30" y="462" font-size="12">1 dot = 0.05 toy uncertainty. Gray = outside the window.</text>
+<text class="t m" x="30" y="484" font-size="12">Idea from Zhang, Zhai et al. (LoRU): rank tokens inside a sliding window instead of using raw values.</text>
+</svg>
