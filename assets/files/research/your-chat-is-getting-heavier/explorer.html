@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Weigh your message</title>
+<style>:root{--bg:#f3f6f3;--ink:#12282b;--mut:#55696a;--teal:#22897a;--amb:#e08a00;--line:#b9c8c5;--box:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b1e;--ink:#f4efe2;--mut:#8fa6a5;--teal:#3fb8a4;--amb:#ffb83d;--line:#31494c;--box:#13272a}}
+*{box-sizing:border-box}html,body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
+.w{padding:16px;max-width:760px;margin:auto}h2{font-size:18px;margin:0 0 8px}textarea{width:100%;height:66px;border:1.5px solid var(--line);border-radius:10px;background:var(--box);color:var(--ink);padding:10px;font:15px system-ui;resize:none}
+.b{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}button{min-height:40px;border:1.5px solid var(--teal);background:none;color:var(--teal);border-radius:20px;padding:6px 14px;font:600 14px system-ui;cursor:pointer}button:active{background:var(--teal);color:var(--bg)}
+svg{display:block;width:100%;height:auto}p{margin:4px 0;text-align:center;font-size:15px}b{color:var(--amb);font-variant-numeric:tabular-nums}small{color:var(--mut);display:block;text-align:center;font-size:12.5px}</style></head><body><div class="w">
+<h2>Weigh your own message</h2><textarea id="t" aria-label="Type a message to weigh">Can you help me plan a birthday dinner for six people?</textarea>
+<div class="b"><button data-m="1">Send once</button><button data-m="10">Send 10 times</button><button data-m="500">Send 500 times</button><button data-m="0">New chat</button></div>
+<svg viewBox="0 0 640 270" role="img" aria-label="A scale with the model on the left and your chat's notes on the right"><path d="M320 70V250M260 252H380" stroke="var(--line)" stroke-width="8" stroke-linecap="round"/><g id="g"></g></svg>
+<p id="o" aria-live="polite"></p><small>Estimate: 4 characters per token, 112 KiB per token (measured), model 548 MiB. Counts your messages only, without replies.</small></div>
+<script>
+const $=i=>document.getElementById(i),KB=114688;let sent=0,ang=-.2;
+const tokens=()=>Math.ceil($('t').value.length/4);
+function size(b){return b<1048576?Math.round(b/1024)+' KiB':b<1073741824?(b/1048576).toFixed(b<1e8?1:0)+' MiB':(b/1073741824).toFixed(1)+' GiB'}
+function paint(){const n=sent+tokens(),mb=n*KB/1048576,goal=Math.max(-.2,Math.min(.2,(mb-547.7)/547.7*.2));ang+=(goal-ang)*.12;
+ const c=Math.cos(ang)*200,s=Math.sin(ang)*200,l=[320-c,70-s],r=[320+c,70+s];
+ let h=`<path d="M${l}L${r}" stroke="var(--ink)" stroke-width="7" stroke-linecap="round"/>`;
+ for(const[X,Y]of[l,r])h+=`<path d="M${X-55} ${Y+110}L${X} ${Y}L${X+55} ${Y+110}" fill="none" stroke="var(--line)" stroke-width="2"/><rect x="${X-70}" y="${Y+110}" width="140" height="7" rx="3" fill="var(--ink)"/>`;
+ h+=`<rect x="${l[0]-38}" y="${l[1]+48}" width="76" height="62" rx="8" fill="var(--teal)"/><text x="${l[0]}" y="${l[1]+84}" text-anchor="middle" fill="var(--bg)" font-size="15" font-weight="700">model</text>`;
+ const k=Math.min(60,Math.ceil(mb/12));for(let i=0;i<k;i++)h+=`<rect x="${r[0]-49+i%10*10}" y="${r[1]+100-Math.floor(i/10)*10}" width="8" height="8" rx="2" fill="var(--amb)"/>`;
+ $('g').innerHTML=h;$('o').innerHTML=`<b>${n.toLocaleString('en-US')}</b> tokens leave about <b>${size(n*KB)}</b> of notes${mb>547.7?', more than the model itself':''}`;
+ if(Math.abs(goal-ang)>.0005)requestAnimationFrame(paint)}
+$('t').oninput=paint;document.querySelectorAll('button').forEach(b=>b.onclick=()=>{sent=+b.dataset.m?sent+tokens()*b.dataset.m:0;paint()});paint();
+const rh=()=>parent!==window&&parent.postMessage({type:"chirpy-interactive-height",height:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*");
+addEventListener("load",rh);addEventListener("resize",rh);new ResizeObserver(rh).observe(document.documentElement);rh();
+</script></body></html>
