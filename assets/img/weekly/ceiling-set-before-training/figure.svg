@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540">
+<style>
+.bg{fill:#f2f8fb}.sf{fill:#ffffff;stroke:#d5e4ec;stroke-width:1}
+.ink{fill:#0d1b24}.mu{fill:#5d7380}.ac{fill:#0077b6}.a2{fill:#00a896}.a3{fill:#ff6b6b}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.t{font-size:20px;font-weight:700}.s{font-size:13px}.h{font-size:13px;font-weight:600}.sm{font-size:12px}.f{font-size:15px;font-weight:600}
+.frame{fill:#e7f1f6;stroke:#5d7380;stroke-width:1}
+.ln{stroke:#5d7380;stroke-width:1.5;fill:none}
+.gr{fill:#0d1b24}
+.fov{fill:#0077b6;fill-opacity:.1;stroke:#0077b6;stroke-width:1;stroke-dasharray:3 2}
+.bAll{fill:#0077b6;fill-opacity:.22}.bKeep{fill:#00a896;fill-opacity:.28}.bDrop{fill:#ff6b6b;fill-opacity:.3}
+.nAll{fill:#0077b6}.nKeep{fill:#00a896}.nDrop{fill:#ff6b6b}
+.flow{fill:none;stroke-width:2;stroke-dasharray:4 10;stroke-linecap:round}
+.fk{stroke:#00a896}.fd{stroke:#ff6b6b}
+.arr{fill:none;stroke:#00a896;stroke-width:2;stroke-dasharray:3 3}
+.ah{fill:#00a896}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0b141a}.sf{fill:#111e26;stroke:#22343f}
+.ink{fill:#e6f2f8}.mu{fill:#8aa3b0}.ac{fill:#4cc3ff}.a2{fill:#2ee6c9}.a3{fill:#ff8787}
+.frame{fill:#16262f;stroke:#8aa3b0}.ln{stroke:#8aa3b0}.gr{fill:#e6f2f8}
+.fov{fill:#4cc3ff;stroke:#4cc3ff}
+.bAll{fill:#4cc3ff}.bKeep{fill:#2ee6c9}.bDrop{fill:#ff8787}
+.nAll{fill:#4cc3ff}.nKeep{fill:#2ee6c9}.nDrop{fill:#ff8787}
+.fk{stroke:#2ee6c9}.fd{stroke:#ff8787}.arr{stroke:#2ee6c9}.ah{fill:#2ee6c9}}
+@media (prefers-reduced-motion:no-preference){
+.flow{animation:mv 1.6s linear infinite}
+.arr{animation:mv2 1s linear infinite}
+.pulse{animation:pl 2.4s ease-in-out infinite}}
+@keyframes mv{to{stroke-dashoffset:-28}}
+@keyframes mv2{to{stroke-dashoffset:-12}}
+@keyframes pl{0%,100%{opacity:1}50%{opacity:.45}}
+</style>
+<defs>
+<g id="wrist">
+<rect class="frame" width="90" height="60" rx="4"/>
+<line class="ln" x1="6" y1="46" x2="84" y2="46"/>
+<path class="gr" d="M41 0h8v16h10v18h-4v-12h-20v12h-4v-18h10z"/>
+</g>
+<g id="aux">
+<rect class="frame" width="90" height="60" rx="4"/>
+<line class="ln" x1="6" y1="48" x2="84" y2="48"/>
+<rect class="fov" x="30" y="28" width="30" height="20"/>
+<line class="ln" x1="45" y1="0" x2="45" y2="20"/>
+<circle class="gr" cx="45" cy="24" r="4"/>
+</g>
+</defs>
+<rect class="bg" width="900" height="540" rx="16"/>
+<text class="t ink" x="32" y="40">Same camera view, two correct actions</text>
+<text class="s mu" x="32" y="62">Toy model of observability filtering (FOCUS idea). Band widths are illustrative.</text>
+
+<rect class="sf" x="32" y="80" width="268" height="128" rx="12"/>
+<text class="h ink" x="48" y="102">Policy sees (wrist cam)</text>
+<use href="#wrist" x="52" y="114"/>
+<text class="f mu" x="162" y="150" text-anchor="middle">=</text>
+<use href="#wrist" x="182" y="114"/>
+<text class="sm mu" x="97" y="194" text-anchor="middle">Demo A</text>
+<text class="sm mu" x="227" y="194" text-anchor="middle">Demo B</text>
+
+<rect class="sf" x="316" y="80" width="268" height="128" rx="12"/>
+<text class="h ink" x="332" y="102">Aux sees (3rd-person cam)</text>
+<use href="#aux" x="336" y="114"/>
+<rect class="ac" x="346" y="150" width="10" height="12" rx="2"/>
+<path class="arr" d="M377 140 L362 148"/>
+<polygon class="ah" points="358,150 364,144 366,150"/>
+<use href="#aux" x="474" y="114"/>
+<rect class="ac" x="546" y="150" width="10" height="12" rx="2"/>
+<path class="arr" d="M519 140 L534 148"/>
+<polygon class="ah" points="538,150 532,144 530,150"/>
+<text class="sm a2" x="381" y="194" text-anchor="middle">cup left: go left</text>
+<text class="sm a2" x="519" y="194" text-anchor="middle">cup right: go right</text>
+
+<rect class="sf" x="600" y="80" width="268" height="128" rx="12"/>
+<text class="h ink" x="616" y="102">Observability score</text>
+<text class="f ac" x="616" y="132">I( A ; O_aux | O_policy )</text>
+<circle class="a3 pulse" cx="621" cy="152" r="4"/>
+<text class="s ink" x="632" y="157">high: the reason for A is</text>
+<text class="s ink" x="632" y="175">off-camera, so drop the demo</text>
+<text class="sm mu" x="616" y="197">idea from Gao et al. (FOCUS)</text>
+
+<path class="bAll" d="M54 252C177 252 177 245 300 245L300 335C177 335 177 342 54 342Z"/>
+<path class="bAll" d="M54 342C177 342 177 355 300 355L300 505C177 505 177 492 54 492Z"/>
+<path class="bDrop" d="M314 245C437 245 437 232 560 232L560 277C437 277 437 290 314 290Z"/>
+<path class="bDrop" d="M314 290C437 290 437 300 560 300L560 345C437 345 437 335 314 335Z"/>
+<path class="bDrop" d="M574 232C702 232 702 245 830 245L830 290C702 290 702 277 574 277Z"/>
+<path class="bDrop" d="M574 300C702 300 702 290 830 290L830 335C702 335 702 345 574 345Z"/>
+<path class="bKeep" d="M314 355L830 355L830 505L314 505Z"/>
+
+<path class="flow fd" d="M54 297C177 297 177 290 300 290"/>
+<path class="flow fd" d="M314 284C437 284 437 271 560 271C702 271 702 284 830 284"/>
+<path class="flow fd" d="M314 328C437 328 437 338 560 338C702 338 702 328 830 328"/>
+<path class="flow fk" d="M54 455C177 455 177 468 300 468L830 468"/>
+
+<rect class="nAll" x="40" y="252" width="14" height="240" rx="3"/>
+<rect class="nDrop" x="300" y="245" width="14" height="90" rx="3"/>
+<rect class="nKeep" x="300" y="355" width="14" height="150" rx="3"/>
+<rect class="nDrop" x="560" y="232" width="14" height="45" rx="3"/>
+<rect class="nDrop" x="560" y="300" width="14" height="45" rx="3"/>
+<rect class="nDrop pulse" x="830" y="245" width="14" height="90" rx="3"/>
+<rect class="nKeep" x="830" y="355" width="14" height="150" rx="3"/>
+
+<text class="h ink" x="40" y="240">All demos succeed</text>
+<text class="h a3" x="307" y="233" text-anchor="middle">Same view, two actions</text>
+<text class="h a3" x="844" y="236" text-anchor="end">Filtered out</text>
+<text class="sm ink" x="590" y="259">go left: aux cam sees cup on left</text>
+<text class="sm ink" x="590" y="327">go right: cup on right</text>
+<text class="s ink" x="330" y="425">Wrist view explains the action</text>
+<text class="h ink" x="820" y="425" text-anchor="end">Kept for training</text>
+</svg>

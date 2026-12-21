@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Observability race</title>
+<style>
+:root{--bg:#f2f8fb;--surface:#ffffff;--ink:#0d1b24;--muted:#5d7380;--accent:#0077b6;--accent2:#00a896;--accent3:#ff6b6b;--line:#d5e3ea}
+@media (prefers-color-scheme:dark){:root{--bg:#0b141a;--surface:#111e26;--ink:#e6f2f8;--muted:#8aa3b0;--accent:#4cc3ff;--accent2:#2ee6c9;--accent3:#ff8787;--line:#24353f}}
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{padding:12px;max-width:760px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+h1{font-size:17px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px;line-height:1.35}
+.controls{display:flex;flex-wrap:wrap;gap:10px 10px;align-items:flex-end;margin-bottom:12px}
+.slider{flex:1 1 230px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.slider b{color:var(--accent);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+button{font:inherit;font-size:13px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:7px 12px;cursor:pointer;transition:background-color .2s,color .2s,transform .1s}
+button:active{transform:scale(.95)}
+button.on{background:var(--accent3);color:#fff;border-color:transparent}
+button.go{background:var(--accent);color:#fff;border-color:transparent}
+.lbl{font-size:12px;color:var(--muted);margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#tiles{position:relative;transition:height .4s}
+.tile{position:absolute;left:0;top:0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;cursor:pointer;transition:transform .5s cubic-bezier(.3,.7,.2,1),background-color .45s,opacity .3s;touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow:hidden}
+.tile:hover{filter:brightness(1.08)}
+.tile.drop{opacity:.25;outline:2px dashed var(--accent3);outline-offset:-2px}
+.tile .eye{position:absolute;left:0;bottom:0;height:3px;background:rgba(255,255,255,.85);transition:width .45s}
+.ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:5px}
+canvas{display:block;width:100%;height:192px;margin-top:10px;cursor:pointer}
+.read{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-top:6px}
+.read b{font-variant-numeric:tabular-nums}
+#live{color:var(--muted);min-height:18px}
+#live b{color:var(--ink)}
+.note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.45;border-top:1px solid var(--line);padding-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card">
+  <h1>Can the camera see why? A filtering race</h1>
+  <p class="sub">Drag the slider, tap demos to drop or keep them, then press Go (or tap the track) to race two toy policies.</p>
+
+  <div class="controls">
+    <label class="slider">
+      <span>Policy camera captures <b id="cv">50%</b> of the deciding info</span>
+      <input id="cam" type="range" min="0" max="100" step="1" value="50" aria-label="Percent of deciding information the policy camera captures">
+    </label>
+    <button id="filt" class="on" aria-pressed="true">Filter bottom 40%: on</button>
+    <button id="go" class="go">Go</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <div class="lbl"><span>30 toy demos, colored by observability score. Tap one to drop or keep it.</span><span id="kept">18 kept</span></div>
+  <div id="tiles"></div>
+  <div class="ends"><span>camera sees least</span><span>camera sees most</span></div>
+
+  <canvas id="race" aria-label="Race between a policy trained on all demos and one trained on the kept demos"></canvas>
+
+  <div class="read">
+    <span>All demos, expected success: <b id="eA">-</b></span>
+    <span><span id="nB">Kept demos</span>, expected: <b id="eB">-</b></span>
+    <span>Gap: <b id="gap">-</b></span>
+  </div>
+  <div class="read" id="live"></div>
+
+  <div class="note">Toy model, illustrative numbers only. Each demo's deciding cue (where the cup is) sits somewhere in the scene, and the slider sets how much of it the policy camera sees. Demos it cannot see teach contradictions, and rollouts where the cue is off camera become coin flips. For comparison, the real result: Gao et al. (Finn group) report that filtering out 40% of demos improved closed-loop success by an average of 20.5 percentage points across six manipulation tasks.</div>
+</div></div>
+
+<script>
+(function(){
+  var N = 30, TRIES = 40, DROP_COUNT = 12;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var STEP = reduce ? 240 : 85;
+  var $ = function(id){ return document.getElementById(id); };
+
+  // ---------- colors from CSS ----------
+  var col = {};
+  function readColors(){
+    var s = getComputedStyle(document.documentElement);
+    ['bg','surface','ink','muted','accent','accent2','accent3','line'].forEach(function(k){
+      col[k] = s.getPropertyValue('--' + k).trim();
+    });
+  }
+  function hexRgb(h){
+    h = h.replace('#','');
+    if (h.length === 3) h = h.split('').map(function(x){ return x + x; }).join('');
+    var n = parseInt(h, 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
+  function mix(a, b, t){
+    var A = hexRgb(a), B = hexRgb(b);
+    return 'rgb(' + A.map(function(v, i){ return Math.round(v + (B[i] - v) * t); }).join(',') + ')';
+  }
+  readColors();
+
+  // ---------- toy demos (seeded so the set is stable) ----------
+  function rng(seed){
+    return function(){
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var r = rng(7);
+  var demos = [];
+  for (var i = 0; i < N; i++) demos.push({ u: (i + r()) / N, dir: r() < 0.5 ? -1 : 1, drop: false });
+  // rank 0 = hardest to see (cue farthest out of frame)
+  var order = demos.map(function(d, i){ return i; }).sort(function(a, b){ return demos[b].u - demos[a].u; });
+  order.forEach(function(idx, k){ demos[idx].rank = k; });
+
+  var cam = 0.5;          // share of deciding info the camera captures
+  var mode = 'filter';    // 'filter' | 'all' | 'custom'
+
+  // observability score of one demo: high when its cue falls inside what the camera captures
+  function obs(d){ return 1 / (1 + Math.exp(-(cam - d.u) * 12)); }
+
+  // toy success model
+  function model(set){
+    if (!set.length) return 0;
+    var clean = 0, noisy = 0;
+    set.forEach(function(d){ var o = obs(d); clean += o; noisy += 1 - o; });
+    var contradiction = noisy / set.length;          // share of labels the camera cannot explain
+    var dataTerm = 1 - Math.exp(-clean / 6);          // more explainable demos help, with diminishing returns
+    var testCeiling = cam + (1 - cam) * 0.5;          // off-camera cue at test time = coin flip
+    return dataTerm * (1 - 0.9 * contradiction) * testCeiling;
+  }
+  function kept(){ return demos.filter(function(d){ return !d.drop; }); }
+
+  function applyMode(){
+    demos.forEach(function(d){ d.drop = mode === 'filter' ? d.rank < DROP_COUNT : false; });
+  }
+
+  // ---------- tiles ----------
+  var tilesEl = $('tiles');
+  demos.forEach(function(d, i){
+    var el = document.createElement('div');
+    el.className = 'tile';
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.innerHTML = (d.dir < 0 ? '\u2190' : '\u2192') + '<i class="eye"></i>';
+    el.addEventListener('click', function(){ flip(i); });
+    el.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); flip(i); }
+    });
+    tilesEl.appendChild(el);
+    d.el = el;
+  });
+
+  function layoutTiles(){
+    var w = tilesEl.clientWidth;
+    var cols = w < 480 ? 10 : 15, gap = 4;
+    var size = Math.min(42, Math.floor((w - gap * (cols - 1)) / cols));
+    var rows = Math.ceil(N / cols);
+    var used = cols * size + (cols - 1) * gap;
+    var off = Math.max(0, (w - used) / 2);
+    tilesEl.style.height = (rows * size + (rows - 1) * gap) + 'px';
+    demos.forEach(function(d){
+      var c = d.rank % cols, row = Math.floor(d.rank / cols);
+      d.el.style.width = size + 'px';
+      d.el.style.height = size + 'px';
+      d.el.style.transform = 'translate(' + (off + c * (size + gap)) + 'px,' + (row * (size + gap)) + 'px)';
+    });
+  }
+
+  function flip(i){
+    demos[i].drop = !demos[i].drop;
+    mode = 'custom';
+    touched = true;
+    refresh();
+    schedule();
+  }
+
+  // ---------- readouts ----------
+  function pct(p){ return Math.round(p * 100) + '%'; }
+  function laneBName(){
+    var k = kept().length;
+    if (mode === 'filter') return 'Drop bottom 40% (' + k + ' kept)';
+    if (mode === 'all') return 'Filter off (same ' + k + ' demos)';
+    return 'Your picks (' + k + ' kept)';
+  }
+  function refresh(){
+    $('cv').textContent = Math.round(cam * 100) + '%';
+    demos.forEach(function(d, i){
+      var o = obs(d);
+      d.el.style.backgroundColor = mix(col.accent3, col.accent2, o);
+      d.el.querySelector('.eye').style.width = (o * 100) + '%';
+      d.el.classList.toggle('drop', d.drop);
+      var label = 'Demo ' + (i + 1) + ': observability score ' + o.toFixed(2) + ' (toy). ' + (d.drop ? 'Dropped' : 'Kept') + '. Tap to ' + (d.drop ? 'keep' : 'drop') + '.';
+      d.el.title = label;
+      d.el.setAttribute('aria-label', label);
+    });
+    var f = $('filt');
+    f.classList.toggle('on', mode === 'filter');
+    f.setAttribute('aria-pressed', mode === 'filter' ? 'true' : 'false');
+    f.textContent = 'Filter bottom 40%: ' + (mode === 'filter' ? 'on' : mode === 'custom' ? 'custom' : 'off');
+    var k = kept().length;
+    $('kept').textContent = k + ' of ' + N + ' kept';
+    var pA = model(demos), pB = model(kept());
+    $('eA').textContent = pct(pA);
+    $('eB').textContent = pct(pB);
+    $('nB').textContent = laneBName();
+    var g = Math.round(pB * 100) - Math.round(pA * 100);
+    var gapEl = $('gap');
+    gapEl.textContent = (g > 0 ? '+' : '') + g + ' pts';
+    gapEl.style.color = g > 0 ? col.accent2 : g < 0 ? col.accent3 : col.ink;
+    lanes[1].name = laneBName();
+  }
+
+  // ---------- race ----------
+  var lanes = [
+    { name: 'Keep all 30 demos', p: 0, res: [], succ: 0, x: 0, failT: -1e4 },
+    { name: '', p: 0, res: [], succ: 0, x: 0, failT: -1e4 }
+  ];
+  var running = false, lastStep = 0, doneT = -1e9, touched = false, timer = null;
+
+  function go(){
+    lanes[0].p = model(demos);
+    lanes[1].p = model(kept());
+    lanes[1].name = laneBName();
+    lanes.forEach(function(L){ L.res = []; L.succ = 0; L.failT = -1e4; });
+    running = true;
+    lastStep = performance.now();
+    updateLive();
+  }
+  function schedule(){
+    clearTimeout(timer);
+    timer = setTimeout(go, 280);
+  }
+  function updateLive(){
+    var n = lanes[0].res.length;
+    var live = $('live');
+    if (running || n < TRIES){
+      live.innerHTML = 'Racing: <b>' + n + '</b> of ' + TRIES + ' rollouts. Wins so far: <b>' + lanes[0].succ + '</b> vs <b>' + lanes[1].succ + '</b>';
+      return;
+    }
+    var d = lanes[1].succ - lanes[0].succ;
+    var msg;
+    if (mode === 'all') msg = 'Both lanes trained on the same demos, so any gap is luck. Turn the filter on.';
+    else if (d > 0) msg = 'The filtered policy won by <b>' + d + '</b> successful rollouts (' + lanes[1].succ + ' vs ' + lanes[0].succ + ').';
+    else if (d < 0) msg = 'Keeping everything won by <b>' + (-d) + '</b> rollouts. Try a lower camera setting or different picks.';
+    else msg = 'A tie at <b>' + lanes[0].succ + '</b> wins each. Press Go to rerun with fresh luck.';
+    live.innerHTML = msg;
+  }
+
+  // ---------- canvas ----------
+  var canvas = $('race'), ctx = canvas.getContext('2d');
+  var cw = 600, CH = 192, dpr = 1;
+  function sizeCanvas(){
+    dpr = window.devicePixelRatio || 1;
+    cw = canvas.clientWidth || 600;
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(CH * dpr);
+  }
+  function line(a, b, c, d){ ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); }
+  function rrect(x, y, w, h, rad){
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+  var FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+
+  function draw(t){
+    var w = cw;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, CH);
+    var x0 = 14, x1 = w - 14, tw = x1 - x0;
+    ctx.lineCap = 'round';
+
+    lanes.forEach(function(L, i){
+      var y0 = 4 + i * 76, ty = y0 + 34, color = i ? col.accent2 : col.accent;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = col.ink; ctx.font = '600 12px ' + FONT; ctx.textAlign = 'left';
+      ctx.fillText(L.name, x0, y0 + 12);
+      ctx.fillStyle = col.muted; ctx.font = '12px ' + FONT; ctx.textAlign = 'right';
+      ctx.fillText(L.succ + ' wins / ' + L.res.length, x1, y0 + 12);
+
+      // track
+      ctx.strokeStyle = col.line; ctx.lineWidth = 6; line(x0, ty, x1, ty);
+      ctx.strokeStyle = color; ctx.globalAlpha = 0.4; line(x0, ty, x0 + L.x * tw, ty); ctx.globalAlpha = 1;
+
+      // toy expected marker
+      var ex = x0 + L.p * tw;
+      ctx.setLineDash([3, 3]); ctx.strokeStyle = col.muted; ctx.lineWidth = 1.2;
+      line(ex, ty - 13, ex, ty + 13); ctx.setLineDash([]);
+
+      // runner (a little robot with one camera eye)
+      var rx = x0 + L.x * tw;
+      var since = t - L.failT;
+      if (since < 280 && !reduce) rx += Math.sin(since / 16) * 3.5 * (1 - since / 280);
+      var bob = reduce ? 0 : Math.sin(t / 170 + i * 1.7) * 1.6;
+      rx = Math.max(x0 + 2, Math.min(x1 - 2, rx));
+      ctx.fillStyle = color; rrect(rx - 10, ty - 10 + bob, 20, 20, 6); ctx.fill();
+      ctx.fillStyle = col.surface; ctx.beginPath(); ctx.arc(rx + 3, ty - 2 + bob, 3.6, 0, 7); ctx.fill();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(rx + 4, ty - 2 + bob, 1.6, 0, 7); ctx.fill();
+
+      // per-rollout strip
+      var cy = y0 + 54, cwid = tw / TRIES;
+      for (var k = 0; k < TRIES; k++){
+        var R = L.res[k], cx = x0 + k * cwid;
+        if (R === undefined){
+          ctx.strokeStyle = col.line; ctx.lineWidth = 1;
+          ctx.strokeRect(cx + 1, cy + 0.5, Math.max(1, cwid - 2), 8);
+        } else {
+          var s = reduce ? 1 : Math.min(1, (t - R.t) / 160);
+          ctx.fillStyle = R.ok ? color : col.accent3;
+          ctx.fillRect(cx + 1, cy + 9 - 9 * s, Math.max(1, cwid - 2), 9 * s);
+        }
+      }
+    });
+
+    // axis for runner position
+    var ay = 164;
+    ctx.fillStyle = col.muted; ctx.font = '11px ' + FONT; ctx.textAlign = 'center';
+    for (var k = 0; k <= TRIES; k += 10){
+      var x = x0 + k / TRIES * tw;
+      ctx.fillRect(x - 0.5, ay - 12, 1, 4);
+      ctx.fillText(String(k), x, ay);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillText(w < 470 ? 'runner = successes of 40 tries; dashed = toy expected'
+                         : 'Runner position = successful rollouts out of 40 tries. Strip = each try in order. Dashed tick = toy expected.', x0, ay + 18);
+  }
+
+  // ---------- loop ----------
+  var last = performance.now();
+  function frame(t){
+    var dt = Math.min(0.05, (t - last) / 1000); last = t;
+    if (running && t - lastStep > STEP){
+      lastStep = t;
+      lanes.forEach(function(L){
+        var ok = Math.random() < L.p;
+        L.res.push({ ok: ok, t: t });
+        if (ok) L.succ++; else L.failT = t;
+      });
+      if (lanes[0].res.length >= TRIES){ running = false; doneT = t; }
+      updateLive();
+    }
+    lanes.forEach(function(L){
+      var target = L.succ / TRIES;
+      L.x += (target - L.x) * Math.min(1, dt * (reduce ? 4 : 9));
+    });
+    // attract loop: keep rerunning until the reader takes over
+    if (!running && !touched && t - doneT > 2800) go();
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- controls ----------
+  var slider = $('cam');
+  slider.addEventListener('input', function(){
+    cam = slider.value / 100;
+    touched = true;
+    if (mode === 'filter') applyMode();
+    refresh();
+  });
+  slider.addEventListener('change', schedule);
+  $('filt').addEventListener('click', function(){
+    mode = mode === 'filter' ? 'all' : 'filter';
+    touched = true;
+    applyMode(); refresh(); schedule();
+  });
+  $('go').addEventListener('click', function(){ touched = true; go(); });
+  canvas.addEventListener('pointerup', function(){ touched = true; go(); });
+  $('reset').addEventListener('click', function(){
+    cam = 0.5; slider.value = 50; mode = 'filter'; touched = false;
+    applyMode(); refresh(); go();
+  });
+
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var onScheme = function(){ readColors(); refresh(); };
+  if (mq.addEventListener) mq.addEventListener('change', onScheme); else if (mq.addListener) mq.addListener(onScheme);
+
+  new ResizeObserver(function(){ sizeCanvas(); layoutTiles(); }).observe(document.querySelector('.card'));
+
+  applyMode();
+  sizeCanvas();
+  layoutTiles();
+  refresh();
+  requestAnimationFrame(frame);
+})();
+</script>
+<script>
+
+    function reportHeight() {
+      const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "chirpy-interactive-height", height }, "*");
+      }
+    }
+    reportHeight();
+    window.addEventListener("load", reportHeight);
+    window.addEventListener("resize", reportHeight);
+    if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.documentElement);
+
+</script>
+</body>
+</html>
