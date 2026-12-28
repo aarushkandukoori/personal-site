@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 488">
+<style>
+.bg{fill:#f5f9f1}.sf{fill:#ffffff;stroke:#dfe8d8}.ink{fill:#142010}.mu{fill:#627058}
+.ax{stroke:#627058;stroke-width:1.2}.gl{stroke:#627058;stroke-width:1;stroke-dasharray:3 4;opacity:.45}
+.p1{fill:#2f9e44;opacity:.85}.p2{fill:#94b93a}.p2s{fill:#2f9e44}.o{fill:#e8590c}.or{fill:none;stroke:#e8590c;stroke-width:1.5}
+.band{fill:#2f9e44;opacity:.12}.bandl{stroke:#2f9e44;stroke-width:1.5;fill:none}
+.arr{stroke:#2f9e44;stroke-width:3;fill:none;stroke-dasharray:8 6}.ah{fill:#2f9e44}.ac{fill:#e8590c}
+text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.t{font-size:22px;font-weight:700}.st{font-size:14px}.h{font-size:16px;font-weight:650}.s{font-size:12px}.c{font-size:13px;font-weight:600}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0f160c}.sf{fill:#162012;stroke:#26331f}.ink{fill:#ebf5e4}.mu{fill:#94a589}
+.ax{stroke:#94a589}.gl{stroke:#94a589}.p1{fill:#5ad46e}.p2{fill:#c3e66e}.p2s{fill:#5ad46e}.o{fill:#ff8a3d}.or{stroke:#ff8a3d}
+.band{fill:#5ad46e;opacity:.14}.bandl{stroke:#5ad46e}.arr{stroke:#5ad46e}.ah{fill:#5ad46e}.ac{fill:#ff8a3d}}
+@media (prefers-reduced-motion:no-preference){
+.band{animation:pulse 3.2s ease-in-out infinite}
+.or{animation:ring 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.arr{animation:flow 1.2s linear infinite}}
+@keyframes pulse{0%,100%{opacity:.08}50%{opacity:.22}}
+@keyframes ring{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.6);opacity:.2}}
+@keyframes flow{to{stroke-dashoffset:-14}}
+</style>
+<rect class="bg" x="0" y="0" width="960" height="488" rx="18"/>
+<text class="t ink" x="40" y="42">Same optimizer, two ways to store its state</text>
+<text class="st mu" x="40" y="66">Where each stored value lands on an 8-level low-bit grid (toy model)</text>
+
+<rect class="sf" x="30" y="84" width="420" height="336" rx="12"/>
+<text class="h ink" x="50" y="110">Adam: store raw m and v</text>
+<text class="s mu" x="50" y="130">m (1st moment), unbounded</text>
+<g>
+<line class="gl" x1="80" y1="140" x2="430" y2="140"/><line class="gl" x1="80" y1="173" x2="430" y2="173"/>
+<line class="gl" x1="80" y1="206" x2="430" y2="206"/><line class="gl" x1="80" y1="239" x2="430" y2="239"/>
+<line class="gl" x1="80" y1="271" x2="430" y2="271"/><line class="gl" x1="80" y1="304" x2="430" y2="304"/>
+<line class="gl" x1="80" y1="337" x2="430" y2="337"/><line class="gl" x1="80" y1="370" x2="430" y2="370"/>
+</g>
+<line class="ax" x1="80" y1="140" x2="80" y2="378"/><line class="ax" x1="72" y1="370" x2="430" y2="370"/>
+<g class="p1">
+<circle cx="120" cy="252" r="4"/><circle cx="135" cy="262" r="4"/><circle cx="128" cy="268" r="4"/><circle cx="150" cy="248" r="4"/>
+<circle cx="142" cy="258" r="4"/><circle cx="160" cy="266" r="4"/><circle cx="170" cy="255" r="4"/><circle cx="155" cy="262" r="4"/>
+<circle cx="180" cy="262" r="4"/><circle cx="138" cy="244" r="4"/><circle cx="190" cy="250" r="4"/><circle cx="165" cy="243" r="4"/>
+<circle cx="200" cy="266" r="4"/><circle cx="148" cy="268" r="4"/><circle cx="175" cy="268" r="4"/><circle cx="210" cy="258" r="4"/>
+<circle cx="125" cy="242" r="4"/><circle cx="185" cy="246" r="4"/><circle cx="220" cy="250" r="4"/><circle cx="195" cy="264" r="4"/>
+<circle cx="240" cy="262" r="4"/><circle cx="260" cy="248" r="4"/>
+</g>
+<g><circle class="o" cx="410" cy="152" r="5"/><circle class="or" cx="410" cy="152" r="9"/>
+<circle class="o" cx="405" cy="358" r="5"/><circle class="or" cx="405" cy="358" r="9"/>
+<circle class="o" cx="340" cy="318" r="5"/><circle class="or" cx="340" cy="318" r="9"/></g>
+<text class="c ac" x="396" y="157" text-anchor="end">outlier</text>
+<text class="c ac" x="390" y="363" text-anchor="end">outlier</text>
+<text class="c ink" x="96" y="196">most points crowd into 2 of 8 levels</text>
+<text class="s mu" x="80" y="400">v (2nd moment), wide range with outliers</text>
+
+<path class="arr" d="M456 250 H496"/><path class="ah" d="M494 240 L508 250 L494 260 Z"/>
+
+<rect class="sf" x="510" y="84" width="420" height="336" rx="12"/>
+<text class="h ink" x="530" y="110">ReAdam: store a scale + normalized update</text>
+<text class="s mu" x="530" y="130">normalized update (Adam's effective step)</text>
+<rect class="band" x="560" y="180" width="340" height="160" rx="6"/>
+<rect class="bandl" x="560" y="180" width="340" height="160" rx="6"/>
+<g>
+<line class="gl" x1="560" y1="203" x2="900" y2="203"/><line class="gl" x1="560" y1="226" x2="900" y2="226"/>
+<line class="gl" x1="560" y1="249" x2="900" y2="249"/><line class="gl" x1="560" y1="271" x2="900" y2="271"/>
+<line class="gl" x1="560" y1="294" x2="900" y2="294"/><line class="gl" x1="560" y1="317" x2="900" y2="317"/>
+</g>
+<line class="ax" x1="560" y1="140" x2="560" y2="378"/><line class="ax" x1="552" y1="370" x2="900" y2="370"/>
+<text class="c ink" x="572" y="168">bounded: every level gets used</text>
+<g class="p2s">
+<circle cx="585" cy="300" r="4"/><circle cx="600" cy="214" r="4"/><circle cx="612" cy="262" r="4"/><circle cx="625" cy="190" r="4"/>
+<circle cx="640" cy="330" r="4"/><circle cx="652" cy="240" r="4"/><circle cx="668" cy="286" r="4"/><circle cx="680" cy="205" r="4"/>
+<circle cx="695" cy="318" r="4"/><circle cx="708" cy="252" r="4"/><circle cx="720" cy="228" r="4"/><circle cx="735" cy="296" r="4"/>
+<circle cx="748" cy="196" r="4"/><circle cx="760" cy="272" r="4"/><circle cx="772" cy="322" r="4"/><circle cx="785" cy="236" r="4"/>
+<circle cx="798" cy="208" r="4"/><circle cx="810" cy="280" r="4"/><circle cx="825" cy="310" r="4"/><circle cx="838" cy="248" r="4"/>
+<circle cx="588" cy="244" r="4"/><circle cx="700" cy="276" r="4"/>
+</g>
+<g><circle class="o" cx="868" cy="214" r="5"/><circle class="o" cx="866" cy="326" r="5"/><circle class="o" cx="852" cy="296" r="5"/></g>
+<text class="c ac" x="898" y="358" text-anchor="end">same 3 outliers, now in range</text>
+<text class="s mu" x="560" y="400">scale √v, a much narrower range</text>
+
+<text class="s mu" x="40" y="448">Toy model: illustrative points, not data from the paper.</text>
+<text class="s ink" x="40" y="470">ReAdam (Prabhu, Jurafsky, Jyothi): matches existing low-bit optimizers, saving 5.3% relative optimizer-state memory.</text>
+</svg>

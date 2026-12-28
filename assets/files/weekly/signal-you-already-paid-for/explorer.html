@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning from live traffic with a noisy judge</title>
+<style>
+:root{--bg:#f5f9f1;--surface:#ffffff;--ink:#142010;--muted:#627058;--accent:#2f9e44;--accent2:#94b93a;--accent3:#e8590c;--line:rgba(20,32,16,.13)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f160c;--surface:#162012;--ink:#ebf5e4;--muted:#94a589;--accent:#5ad46e;--accent2:#c3e66e;--accent3:#ff8a3d;--line:rgba(235,245,228,.15)}}
+html,body{margin:0;overflow:hidden;background:var(--bg)}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);font-size:14px;line-height:1.35}
+*{box-sizing:border-box}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 10px}
+h3{margin:0 0 2px;font-size:17px;letter-spacing:-.01em}
+.sub{margin:0 0 10px;color:var(--muted);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:8px}
+.slider{display:flex;align-items:center;gap:8px;flex:1 1 230px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.slider label{font-size:12px;color:var(--muted);white-space:nowrap}
+.slider input{flex:1;min-width:60px;accent-color:var(--accent3)}
+.slider b{font-variant-numeric:tabular-nums;min-width:38px;text-align:right;color:var(--accent3)}
+button{font:inherit;font-size:12.5px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 10px;cursor:pointer;transition:transform .15s,background .2s,border-color .2s,opacity .2s}
+button:hover{border-color:var(--accent)}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.5;cursor:default;transform:none}
+#fixBtn{background:var(--accent3);border-color:var(--accent3);color:#fff;font-weight:600}
+#fixBtn:disabled{background:var(--surface);color:var(--ink)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.stage{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
+canvas{display:block;touch-action:none}
+#grid{cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--muted);margin:6px 2px 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.chartbox{border-radius:12px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
+.read{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.read div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 8px;min-width:0}
+.read span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.read b{font-size:16px;font-variant-numeric:tabular-nums;transition:color .3s}
+@media (max-width:520px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.status{font-size:12px;color:var(--muted);margin-top:7px;min-height:16px}
+.note{font-size:11px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <h3>Serving windows with a noisy judge</h3>
+  <p class="sub">Drag on the grid to paint where answers grade as correct. Set the flip rate, watch the copies get scored and merged, then fix the verifier mid-run.</p>
+  <div class="controls">
+    <div class="slider">
+      <label for="flip">Verdicts flipped at random</label>
+      <input id="flip" type="range" min="0" max="45" step="1" value="30">
+      <b id="flipVal">30%</b>
+    </div>
+    <div class="btns">
+      <button id="fixBtn">Fix the verifier now</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="resetBtn">Reset run</button>
+      <button id="brushBtn">Brush: paint</button>
+      <button id="mapBtn">Default map</button>
+    </div>
+  </div>
+  <div class="stage" id="gridBox"><canvas id="grid" aria-label="Grid of traffic quality. Painted cells are where answers get graded correct."></canvas></div>
+  <div class="legend">
+    <span><i style="background:var(--accent)"></i>source model (noisy judge)</span>
+    <span><i style="border:2px dashed var(--muted);width:11px;height:11px"></i>ghost run with a perfect judge</span>
+    <span><i style="background:var(--muted);box-shadow:0 0 0 2px var(--accent3)"></i>perturbed copy, orange ring = flipped verdicts</span>
+  </div>
+  <div class="chartbox" id="chartBox"><canvas id="chart" aria-label="True score of the source model over serving windows"></canvas></div>
+  <div class="read">
+    <div><span>Serving window</span><b id="rWin">0 / 60</b></div>
+    <div><span>Source true score</span><b id="rSrc" style="color:var(--accent)">0</b></div>
+    <div><span>Perfect-judge ghost</span><b id="rGhost">0</b></div>
+    <div><span>Gain kept vs perfect judge</span><b id="rKept">n/a</b></div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="note">Toy model, illustrative only: 16 perturbed copies, 30 graded requests each per window, flips are pure coin flips (no systematic bias). Not the paper's setup or numbers. Score is 0 to 100 in toy units.</div>
+</div>
+<script>
+(function(){
+"use strict";
+var COLS=26,ROWS=12,N=16,K=30,SIGMA=1.7,LR=11,MAXW=60,SEED=20261221;
+var reduceMQ=matchMedia("(prefers-reduced-motion: reduce)");
+function dur(){return reduceMQ.matches?2600:1050;}
+function $(id){return document.getElementById(id);}
+var gc=$("grid"),gx=gc.getContext("2d"),cc=$("chart"),cx=cc.getContext("2d");
+
+var C={};
+function readColors(){
+  var s=getComputedStyle(document.documentElement);
+  ["bg","surface","ink","muted","accent","accent2","accent3","line"].forEach(function(k){C[k]=s.getPropertyValue("--"+k).trim();});
+}
+readColors();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",readColors);
+function rgba(hex,a){
+  if(hex.charAt(0)!=="#")return hex;
+  var h=hex.slice(1);
+  if(h.length===3)h=h.split("").map(function(c){return c+c;}).join("");
+  var n=parseInt(h,16);
+  return "rgba("+((n>>16)&255)+","+((n>>8)&255)+","+(n&255)+","+a+")";
+}
+
+/* seeded random so every reset replays the same luck; only the flip rate differs */
+var rs=SEED;
+function rnd(){rs|=0;rs=(rs+0x6D2B79F5)|0;var t=Math.imul(rs^(rs>>>15),1|rs);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}
+function gauss(){var u=0;while(u===0)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*rnd());}
+
+/* the landscape: painted cells are where answers are good; field spreads them out smoothly */
+var raw=new Uint8Array(COLS*ROWS),field=new Float32Array(COLS*ROWS);
+function blob(cx0,cy0,r){
+  for(var y=0;y<ROWS;y++)for(var x=0;x<COLS;x++){
+    var dx=x+0.5-cx0,dy=y+0.5-cy0;
+    if(dx*dx+dy*dy<=r*r)raw[y*COLS+x]=1;
+  }
+}
+function presetMap(){raw.fill(0);blob(20.5,3.5,2.4);blob(8,2.5,1.1);recompute();}
+function recompute(){
+  var pts=[],i,j;
+  for(i=0;i<raw.length;i++)if(raw[i])pts.push(i);
+  if(!pts.length){field.fill(0);return;}
+  var mn=1e9,mx=-1e9;
+  for(i=0;i<field.length;i++){
+    var x=i%COLS,y=(i/COLS)|0,v=0;
+    for(j=0;j<pts.length;j++){
+      var dx=x-pts[j]%COLS,dy=y-((pts[j]/COLS)|0);
+      v+=1/(1+(dx*dx+dy*dy)/14);
+    }
+    field[i]=v;if(v<mn)mn=v;if(v>mx)mx=v;
+  }
+  var r=(mx-mn)||1;
+  for(i=0;i<field.length;i++)field[i]=(field[i]-mn)/r;
+}
+function fieldAt(x,y){
+  var fx=Math.min(COLS-1,Math.max(0,x-0.5)),fy=Math.min(ROWS-1,Math.max(0,y-0.5));
+  var x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(COLS-1,x0+1),y1=Math.min(ROWS-1,y0+1);
+  var tx=fx-x0,ty=fy-y0;
+  function f(a,b){return field[b*COLS+a];}
+  return (f(x0,y0)*(1-tx)+f(x1,y0)*tx)*(1-ty)+(f(x0,y1)*(1-tx)+f(x1,y1)*tx)*ty;
+}
+/* chance that an answer from a model at (x,y) is actually correct */
+function quality(x,y){return 0.1+0.8*fieldAt(x,y);}
+function show(q){return Math.round((q-0.1)/0.8*100);}
+function clampX(v){return Math.min(COLS-0.25,Math.max(0.25,v));}
+function clampY(v){return Math.min(ROWS-0.25,Math.max(0.25,v));}
+
+/* one serving window of Evolution Strategies */
+function evalPop(th,eps,u,fl,pFlip){
+  var pos=[],F=[],flips=[],total=0,i,k;
+  for(i=0;i<N;i++){
+    var px=clampX(th.x+SIGMA*eps[i][0]),py=clampY(th.y+SIGMA*eps[i][1]);
+    var q=quality(px,py),s=0,f=0;
+    for(k=0;k<K;k++){
+      var correct=u[i*K+k]<q;
+      if(fl[i*K+k]<pFlip){correct=!correct;f++;}
+      if(correct)s++;
+    }
+    pos.push({x:px,y:py});F.push(s/K);flips.push(f);total+=f;
+  }
+  var mean=F.reduce(function(a,b){return a+b;},0)/N,gxs=0,gys=0;
+  for(i=0;i<N;i++){gxs+=(F[i]-mean)*eps[i][0];gys+=(F[i]-mean)*eps[i][1];}
+  var sx=LR*gxs/(N*SIGMA),sy=LR*gys/(N*SIGMA),L=Math.hypot(sx,sy);
+  if(L>1.3){sx*=1.3/L;sy*=1.3/L;}
+  return {pos:pos,F:F,flips:flips,total:total,to:{x:clampX(th.x+sx),y:clampY(th.y+sy)}};
+}
+
+var p=0.3,src,ghost,w,hist,histG,trail,trailG,cur,t0=0,paused=false,pauseAt=0,fixedAt=null,done=false,lastFlips=0,painted=false,brush=1;
+
+function reset(){
+  rs=SEED;
+  src={x:3,y:9.5};ghost={x:3,y:9.5};w=0;
+  hist=[quality(src.x,src.y)];histG=[hist[0]];
+  trail=[{x:src.x,y:src.y}];trailG=[{x:ghost.x,y:ghost.y}];
+  fixedAt=null;done=false;lastFlips=0;
+  paused=false;$("pauseBtn").textContent="Pause";
+  $("fixBtn").disabled=p===0;$("fixBtn").textContent="Fix the verifier now";
+  startWindow(performance.now());
+}
+function startWindow(now){
+  var eps=[],u=new Float32Array(N*K),fl=new Float32Array(N*K),i;
+  for(i=0;i<N;i+=2){var e=[gauss(),gauss()];eps.push(e,[-e[0],-e[1]]);}
+  for(i=0;i<N*K;i++)u[i]=rnd();
+  for(i=0;i<N*K;i++)fl[i]=rnd();
+  cur={from:{x:src.x,y:src.y},gfrom:{x:ghost.x,y:ghost.y},a:evalPop(src,eps,u,fl,p),b:evalPop(ghost,eps,u,fl,0),pAt:p};
+  t0=now;
+}
+function finishWindow(now){
+  src=cur.a.to;ghost=cur.b.to;w++;
+  lastFlips=cur.a.total;
+  hist.push(quality(src.x,src.y));histG.push(quality(ghost.x,ghost.y));
+  trail.push({x:src.x,y:src.y});trailG.push({x:ghost.x,y:ghost.y});
+  if(w>=MAXW){done=true;cur=null;}else startWindow(now);
+}
+
+function ease(t){t=t<0?0:t>1?1:t;return t*t*(3-2*t);}
+function lerp(a,b,t){return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}
+
+/* drawing */
+function drawGrid(now){
+  var W=gc.clientWidth,H=gc.clientHeight;if(!W)return;
+  var cw=W/COLS,ch=H/ROWS,m=Math.min(cw,ch),i;
+  gx.fillStyle=C.surface;gx.fillRect(0,0,W,H);
+  for(i=0;i<field.length;i++){
+    var x=i%COLS,y=(i/COLS)|0;
+    gx.fillStyle=rgba(C.accent,0.05+field[i]*0.5);
+    gx.fillRect(x*cw+0.5,y*ch+0.5,cw-1,ch-1);
+    if(raw[i]){gx.fillStyle=rgba(C.accent2,0.95);gx.beginPath();gx.arc((x+0.5)*cw,(y+0.5)*ch,m*0.16,0,7);gx.fill();}
+  }
+  var e=cur?(now-t0)/dur():1;
+  var sp=ease(e/0.35),sc=ease((e-0.3)/0.25),mg=ease((e-0.72)/0.28);
+  var sP=cur?lerp(cur.from,cur.a.to,mg):src,gP=cur?lerp(cur.gfrom,cur.b.to,mg):ghost;
+  function path(pts,last,color,dash,lw){
+    gx.save();gx.strokeStyle=color;gx.lineWidth=lw;gx.setLineDash(dash);gx.lineJoin="round";gx.beginPath();
+    pts.forEach(function(q,j){var X=q.x*cw,Y=q.y*ch;if(j)gx.lineTo(X,Y);else gx.moveTo(X,Y);});
+    gx.lineTo(last.x*cw,last.y*ch);gx.stroke();gx.restore();
+  }
+  path(trailG,gP,rgba(C.muted,0.8),[4,4],1.5);
+  path(trail,sP,rgba(C.accent,0.9),[],2.5);
+
+  if(cur){
+    var A=cur.a,mn=Math.min.apply(null,A.F),mx=Math.max.apply(null,A.F),rng=(mx-mn)||1;
+    for(i=0;i<N;i++){
+      var base=lerp(cur.from,A.pos[i],sp),pt=lerp(base,A.to,mg),al=1-mg*0.9;
+      gx.strokeStyle=rgba(C.muted,0.22*(1-mg));gx.lineWidth=1;
+      gx.beginPath();gx.moveTo(cur.from.x*cw,cur.from.y*ch);gx.lineTo(pt.x*cw,pt.y*ch);gx.stroke();
+      var rr=m*0.3*(0.6+0.4*sp);
+      gx.fillStyle=rgba(C.muted,0.55*al);gx.beginPath();gx.arc(pt.x*cw,pt.y*ch,rr,0,7);gx.fill();
+      var rel=(A.F[i]-mn)/rng;
+      if(sc>0){gx.fillStyle=rgba(C.accent,rel*sc*al);gx.beginPath();gx.arc(pt.x*cw,pt.y*ch,rr,0,7);gx.fill();}
+      if(sc>0&&A.flips[i]>0){
+        gx.strokeStyle=rgba(C.accent3,sc*al);gx.lineWidth=1+6*A.flips[i]/K;
+        gx.beginPath();gx.arc(pt.x*cw,pt.y*ch,rr+gx.lineWidth/2+1,0,7);gx.stroke();
+      }
+    }
+  }
+  var R=m*0.42;
+  gx.save();gx.strokeStyle=C.muted;gx.lineWidth=2;gx.setLineDash([3,3]);
+  gx.beginPath();gx.arc(gP.x*cw,gP.y*ch,R,0,7);gx.stroke();gx.restore();
+  var pulse=done?1+0.12*Math.sin(now/300):1;
+  gx.fillStyle=C.accent;gx.strokeStyle=C.surface;gx.lineWidth=2.5;
+  gx.beginPath();gx.arc(sP.x*cw,sP.y*ch,R*pulse,0,7);gx.fill();gx.stroke();
+
+  if(!painted){
+    var txt="Drag to paint where answers grade as correct";
+    gx.font="600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+    var tw=gx.measureText(txt).width,bx=W-tw-18,by=H-30;
+    if(bx<6)bx=6;
+    gx.fillStyle=rgba(C.surface,0.88);gx.fillRect(bx-6,by-2,tw+12,22);
+    gx.fillStyle=C.ink;gx.fillText(txt,bx,by+13);
+  }
+}
+
+function drawChart(){
+  var W=cc.clientWidth,H=cc.clientHeight;if(!W)return;
+  var pl=34,pr=10,pt=10,pb=24;
+  function X(i){return pl+(W-pl-pr)*i/MAXW;}
+  function Y(v){return pt+(H-pt-pb)*(1-(v-0.1)/0.8);}
+  cx.fillStyle=C.surface;cx.fillRect(0,0,W,H);
+  cx.font="10.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+  cx.strokeStyle=C.line;cx.lineWidth=1;cx.fillStyle=C.muted;
+  [0,50,100].forEach(function(s){var y=Y(0.1+0.8*s/100);cx.beginPath();cx.moveTo(pl,y);cx.lineTo(W-pr,y);cx.stroke();cx.fillText(String(s),pl-22,y+3);});
+  [0,20,40,60].forEach(function(t){cx.fillText(String(t),X(t)-5,H-pb+13);});
+  cx.fillText("true score (toy, 0 to 100)",pl+4,pt+9);
+  var lab="serving window";cx.fillText(lab,W-pr-cx.measureText(lab).width,H-5);
+  if(fixedAt!==null){
+    var fxp=X(fixedAt);cx.strokeStyle=C.accent3;cx.setLineDash([3,3]);cx.beginPath();cx.moveTo(fxp,pt);cx.lineTo(fxp,H-pb);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle=C.accent3;var fl="verifier fixed";var fw=cx.measureText(fl).width;
+    cx.fillText(fl,Math.min(fxp+4,W-pr-fw),pt+22);
+  }
+  function line(arr,color,dash,lw){
+    cx.save();cx.strokeStyle=color;cx.lineWidth=lw;cx.setLineDash(dash);cx.beginPath();
+    arr.forEach(function(v,i){if(i)cx.lineTo(X(i),Y(v));else cx.moveTo(X(i),Y(v));});cx.stroke();cx.restore();
+  }
+  line(histG,C.muted,[4,4],1.5);
+  line(hist,C.accent,[],2.5);
+  var li=hist.length-1;
+  cx.fillStyle=C.accent;cx.beginPath();cx.arc(X(li),Y(hist[li]),3.5,0,7);cx.fill();
+}
+
+var lastKey="";
+function readout(){
+  var s=hist[hist.length-1],g=histG[histG.length-1],gain=g-hist[0];
+  var kept=gain>0.03?Math.round(100*(s-hist[0])/gain)+"%":"n/a";
+  var key=w+"|"+show(s)+"|"+show(g)+"|"+kept+"|"+done+"|"+paused+"|"+fixedAt+"|"+Math.round(p*100);
+  if(key===lastKey)return;lastKey=key;
+  $("rWin").textContent=w+" / "+MAXW;
+  $("rSrc").textContent=show(s);
+  $("rGhost").textContent=show(g);
+  $("rKept").textContent=kept;
+  var st;
+  if(done)st="Run complete. Change the flip rate or the map, then press Reset run to replay with the same luck.";
+  else if(paused)st="Paused. You can still paint the map.";
+  else st="Window "+(w+1)+": 16 copies, 480 graded requests. Last window, "+lastFlips+" of 480 verdicts were flipped"+(fixedAt!==null?" (verifier fixed at window "+fixedAt+").":".");
+  $("status").textContent=st;
+}
+
+function frame(){
+  var now=paused?pauseAt:performance.now();
+  if(!done&&cur&&now-t0>=dur())finishWindow(now);
+  drawGrid(now);drawChart();readout();
+  requestAnimationFrame(frame);
+}
+
+/* sizing */
+function fit(c,hFn){
+  var d=window.devicePixelRatio||1,wd=c.parentElement.clientWidth,h=hFn(wd);
+  if(c._w===wd&&c._d===d)return;c._w=wd;c._d=d;
+  c.style.width=wd+"px";c.style.height=h+"px";
+  c.width=Math.round(wd*d);c.height=Math.round(h*d);
+  c.getContext("2d").setTransform(d,0,0,d,0,0);
+}
+function fitAll(){fit(gc,function(wd){return Math.round(wd*ROWS/COLS);});fit(cc,function(){return 120;});}
+new ResizeObserver(fitAll).observe($("wrap"));
+
+/* painting */
+var down=false;
+function paintAt(e){
+  var r=gc.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*COLS,y=(e.clientY-r.top)/r.height*ROWS,changed=false;
+  for(var yy=0;yy<ROWS;yy++)for(var xx=0;xx<COLS;xx++){
+    var dx=xx+0.5-x,dy=yy+0.5-y;
+    if(dx*dx+dy*dy<=1.1&&raw[yy*COLS+xx]!==brush){raw[yy*COLS+xx]=brush;changed=true;}
+  }
+  if(changed)recompute();
+  painted=true;
+}
+gc.addEventListener("pointerdown",function(e){down=true;gc.setPointerCapture(e.pointerId);paintAt(e);e.preventDefault();});
+gc.addEventListener("pointermove",function(e){if(down)paintAt(e);});
+gc.addEventListener("pointerup",function(){down=false;});
+gc.addEventListener("pointercancel",function(){down=false;});
+
+/* controls */
+var flip=$("flip");
+flip.addEventListener("input",function(){
+  p=flip.value/100;$("flipVal").textContent=flip.value+"%";
+  $("fixBtn").disabled=p===0;
+  if(p>0)$("fixBtn").textContent="Fix the verifier now";
+});
+var slideAnim=null;
+$("fixBtn").addEventListener("click",function(){
+  if(p===0)return;
+  fixedAt=w;p=0;
+  var from=+flip.value,start=performance.now();
+  if(slideAnim)cancelAnimationFrame(slideAnim);
+  (function step(t){var k=Math.min(1,(t-start)/400);flip.value=Math.round(from*(1-ease(k)));$("flipVal").textContent=flip.value+"%";if(k<1)slideAnim=requestAnimationFrame(step);})(start);
+  $("fixBtn").disabled=true;$("fixBtn").textContent="Verifier fixed at window "+w;
+});
+$("pauseBtn").addEventListener("click",function(){
+  if(done)return;
+  if(!paused){paused=true;pauseAt=performance.now();this.textContent="Run";}
+  else{t0+=performance.now()-pauseAt;paused=false;this.textContent="Pause";}
+});
+$("resetBtn").addEventListener("click",function(){
+  if(fixedAt!==null&&p===0){p=0.3;flip.value=30;$("flipVal").textContent="30%";}
+  reset();
+});
+$("brushBtn").addEventListener("click",function(){brush=brush?0:1;this.textContent=brush?"Brush: paint":"Brush: erase";});
+$("mapBtn").addEventListener("click",function(){presetMap();});
+
+presetMap();
+fitAll();
+reset();
+requestAnimationFrame(frame);
+})();
+</script>
+<script>
+
+    function reportHeight() {
+      const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "chirpy-interactive-height", height }, "*");
+      }
+    }
+    reportHeight();
+    window.addEventListener("load", reportHeight);
+    window.addEventListener("resize", reportHeight);
+    if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.documentElement);
+
+</script>
+</body>
+</html>
